@@ -11,3 +11,7 @@ class ConfigurationError(FrameworkError):
 
 class CollectionError(FrameworkError):
     """Raised when a collector cannot produce a valid result."""
+
+
+class ExternalServiceError(CollectionError):
+    """Raised after a retried AWS or source-service operation fails."""

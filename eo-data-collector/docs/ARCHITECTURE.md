@@ -15,8 +15,8 @@ dq -> models
 config -> common
 ```
 
-No domain component depends on AWS SDKs, messaging, storage, or secret-management services. Those integrations, if approved later, belong behind new adapters and are wired at the composition root.
+The Kafka adapter depends only on minimal S3, Secrets Manager, and consumer protocols, allowing fakes in unit tests. AWS SDK and `confluent-kafka` construction is limited to the Lambda composition root.
 
 ## Operational design
 
-Logs are newline-delimited JSON to stdout for Lambda/CloudWatch ingestion. Settings use environment variables and have no secret retrieval capability. Models are frozen dataclasses to prevent mutation across pipeline steps.
+Logs are newline-delimited JSON to stdout for Lambda/CloudWatch ingestion. The Kafka adapter reads its `sources.yaml` configuration from S3, retrieves TLS material from Secrets Manager, writes certificates under `/tmp/<aws_request_id>/` with restrictive permissions, and removes them in a `finally` block. It returns a bounded message sample and never uploads any data to S3. Models are frozen dataclasses to prevent mutation across pipeline steps.
