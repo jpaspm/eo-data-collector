@@ -43,6 +43,12 @@ kafka:
   retry_attempts: 3
 ```
 
-The named Secrets Manager secret must be a JSON `SecretString` containing `ca_certificate`, `certificate`, and `private_key`. Each invocation writes these files with restrictive permissions to `/tmp/<aws_request_id>/` and removes the directory after collection. Returned Lambda messages include value, topic, partition, offset, key, and timestamp. Grant the execution role only `s3:GetObject` for `sources.yaml` and `secretsmanager:GetSecretValue` for the named certificate secret.
+The named Secrets Manager secret must be a JSON `SecretString` containing `ca_certificate`, `certificate`, and `private_key`. Each invocation writes these files with restrictive permissions to `/tmp/<aws_request_id>/` and removes the directory after collection. Returned Lambda messages include value, topic, partition, offset, key, and timestamp.
+
+## S3 sample delivery
+
+Set `S3_SAMPLE_BUCKET` on the Lambda. Set `S3_COMPRESSION` to `gzip` (default) or `none`. For each topic, samples are stored as JSONL under `raw/kafka/prod/<topic>/yyyy/MM/dd/HH/`; gzip samples use `.jsonl.gz` and `Content-Encoding: gzip`. A metadata JSON object is written alongside each sample. The execution summary is written under `raw/kafka/prod/_executions/yyyy/MM/dd/HH/`.
+
+Grant the execution role `s3:GetObject` for `sources.yaml`, `s3:PutObject` for the sample bucket prefixes, and `secretsmanager:GetSecretValue` for the named certificate secret.
 
 See [the architecture](docs/ARCHITECTURE.md) and [coding standards](docs/CODING_STANDARDS.md).

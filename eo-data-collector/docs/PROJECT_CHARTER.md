@@ -12,11 +12,11 @@ Provide a maintainable foundation for enterprise teams to develop observability 
 
 ## In scope
 
-Framework contracts, runtime configuration, logging, package build/deploy scripts, and unit-test scaffolding.
+Framework contracts, runtime configuration, logging, Kafka sampling, S3 sample delivery, package build/deploy scripts, and unit-test coverage.
 
 ## Out of scope
 
-Kafka, S3, Secrets Manager, concrete source connectors, storage/delivery adapters, and infrastructure provisioning.
+Concrete source connectors beyond Kafka, non-S3 delivery adapters, and infrastructure provisioning.
 
 ## Success measures
 

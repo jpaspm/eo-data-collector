@@ -3,6 +3,8 @@
 ## Phase 1 — Framework foundation
 
 - [x] Domain models, configuration, logging, abstract contracts, tests, and scripts.
+- [x] Kafka sampling with S3 configuration and Secrets Manager TLS support.
+- [x] Partitioned S3 sample delivery, metadata, and execution summaries.
 
 ## Phase 2 — Application orchestration
 
@@ -15,4 +17,4 @@
 - [ ] Evaluate and implement source/delivery adapters only after architecture and security approval.
 - [ ] Add infrastructure-as-code and CI/CD gates.
 
-Kafka, S3, and Secrets Manager are explicitly not roadmap commitments for this repository.
+New source and delivery integrations require architecture and security approval before implementation.
