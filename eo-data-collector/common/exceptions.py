@@ -1,0 +1,13 @@
+"""Domain exceptions exposed by the framework."""
+
+
+class FrameworkError(Exception):
+    """Base exception for expected framework failures."""
+
+
+class ConfigurationError(FrameworkError):
+    """Raised when application configuration is invalid."""
+
+
+class CollectionError(FrameworkError):
+    """Raised when a collector cannot produce a valid result."""

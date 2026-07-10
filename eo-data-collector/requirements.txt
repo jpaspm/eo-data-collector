@@ -1,0 +1,7 @@
+# Runtime dependencies are intentionally limited to the Python 3.12 standard library.
+
+# Development dependencies
+pytest==8.3.5
+pytest-cov==6.0.0
+ruff==0.9.10
+mypy==1.15.0
