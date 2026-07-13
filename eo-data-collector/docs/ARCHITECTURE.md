@@ -8,6 +8,8 @@
 
 The collector plugin framework discovers modules under `collectors.plugins` and optional installed entry points. Its configuration manifest selects enabled plugins. Plugins are given source adapters, DQ configuration, and output adapters through `initialize()`, then execute `collect()`, `validate()`, and `upload()` in order.
 
+`orchestrator/` is the application layer. It owns lifecycle ordering, bounded retries, deadline checks, report rendering, result aggregation, and graceful shutdown. `handler.py` is only an AWS Lambda adapter; AWS client composition is isolated in `orchestrator/factory.py`. The orchestration service accepts configuration, registry, services, clock, logging, and report-renderer dependencies by injection, so each stage is unit-testable without AWS services.
+
 ## Dependency direction
 
 ```text

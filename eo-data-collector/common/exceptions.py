@@ -15,3 +15,7 @@ class CollectionError(FrameworkError):
 
 class ExternalServiceError(CollectionError):
     """Raised after a retried AWS or source-service operation fails."""
+
+
+class ExecutionTimeoutError(FrameworkError):
+    """Raised when there is insufficient Lambda time to begin another stage."""

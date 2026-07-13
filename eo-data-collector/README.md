@@ -63,4 +63,10 @@ The plugin framework dynamically discovers built-in and installed collector plug
 
 The Lambda reads `COLLECTOR_CONFIG_PATH` when set, otherwise it uses `config/collectors.yaml`. The default enables Kafka only. Enable an additional plugin only when its approved source adapter has been supplied to the application composition root.
 
+## Enterprise Observability Orchestrator
+
+The Lambda handler is intentionally thin: it loads runtime settings, creates an execution context, delegates to the orchestrator, and returns its execution summary. [The orchestrator](orchestrator/service.py) loads collector configuration, discovers enabled plugins, initializes and executes their lifecycle, runs DQ validation, generates JSON/CSV/HTML reports, records results, and performs graceful shutdown in a `finally` block.
+
+Each invocation has an immutable `ExecutionContext` containing the request ID, deadline, retry policy, and timeout reserve. Before every lifecycle stage the orchestrator checks the remaining Lambda time; a collector that cannot safely start is marked timed out, then remaining enabled collectors are skipped. Collection, validation, report rendering, and upload stages use bounded retries. See [the sequence diagrams](docs/SEQUENCE_DIAGRAMS.md).
+
 See [the architecture](docs/ARCHITECTURE.md) and [coding standards](docs/CODING_STANDARDS.md).

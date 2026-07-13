@@ -74,6 +74,9 @@ class PluginCollector(ABC):
     def upload(self, result: CollectionResult) -> Any | None:
         """Deliver the collection result using the configured output adapter."""
 
+    def shutdown(self) -> None:
+        """Release plugin resources after success, failure, or timeout."""
+
     def run(self, event: Mapping[str, Any]) -> PluginExecution:
         """Execute the lifecycle in the required collection, validation, upload order."""
         result = self.collect(event)
@@ -119,6 +122,13 @@ class AdapterPluginCollector(PluginCollector):
     def upload(self, result: CollectionResult) -> Any | None:
         """Deliver collected records if an uploader was configured."""
         return self._uploader.upload(result) if self._uploader is not None else None
+
+    def shutdown(self) -> None:
+        """Close an adapter when it explicitly exposes a close operation."""
+        source = self._source
+        close = getattr(source, "close", None)
+        if callable(close):
+            close()
 
     def _require_source(self) -> SourceAdapter:
         if self._source is None:

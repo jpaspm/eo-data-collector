@@ -10,6 +10,7 @@ All notable changes are documented here following Keep a Changelog conventions.
 - Partitioned S3 Kafka sample delivery with compression, metadata, execution summaries, retries, and unit tests.
 - Configuration-driven DQ engine with completeness, consistency, required field, regex, and datatype rules plus JSON, CSV, and HTML reports.
 - Dynamically discovered, configuration-controlled Kafka, Splunk, AppDynamics, and ServiceNow collector plugins with a common lifecycle.
+- Enterprise Observability Orchestrator with execution context, timeout handling, graceful shutdown, lifecycle retries, execution summaries, report rendering, and sequence diagrams.
 
 ## [0.1.0] - 2026-07-10
 
