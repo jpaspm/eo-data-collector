@@ -13,3 +13,4 @@ build/
 *.zip
 .env
 .DS_Store
+package/

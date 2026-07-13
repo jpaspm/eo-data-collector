@@ -2,9 +2,9 @@
 boto3==1.35.99
 confluent-kafka==2.6.1
 PyYAML==6.0.2
-*** Add File: /Users/jps/Documents/New project/eo-data-collector/requirements-dev.txt
+#*** Add File: /Users/jps/Documents/New project/eo-data-collector/requirements-dev.txt
 # Development-only dependencies
-pytest==8.3.5
-pytest-cov==6.0.0
-ruff==0.9.10
-mypy==1.15.0
+#pytest==8.3.5
+#pytest-cov==6.0.0
+#ruff==0.9.10
+#mypy==1.15.0
