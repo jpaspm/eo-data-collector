@@ -1,5 +1,6 @@
 """Testable application service that coordinates the collector lifecycle."""
 
+import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
@@ -12,6 +13,7 @@ from collectors.plugin import CollectorPlugin, CollectorPluginConfig, CollectorS
 from collectors.registry import CollectorRegistry
 from dq.reporters import DQReport, render_csv, render_html, render_json
 from orchestrator.context import ExecutionContext, ExecutionStatus
+from metrics.enterprise import MetricNames
 
 CollectorExecutionStatus = Literal["succeeded", "failed", "timed_out", "skipped"]
 
@@ -20,6 +22,12 @@ class RegistryDiscoverer(Protocol):
     """Minimal dynamic registry surface used by the orchestrator."""
 
     def create(self, name: str) -> CollectorPlugin: ...
+
+
+class MetricsPublisher(Protocol):
+    """Publishes finalized shared-context metrics without coupling orchestration to AWS."""
+
+    def publish(self, context: ExecutionContext) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,6 +66,10 @@ class ExecutionSummary:
             item["completed_at"] = item["completed_at"].isoformat()
         return payload
 
+    def to_json(self) -> str:
+        """Generate the complete machine-readable execution-summary JSON."""
+        return json.dumps(self.to_dict(), separators=(",", ":"), default=str)
+
 
 ServicesFactory = Callable[[Sequence[CollectorPluginConfig], ExecutionContext], CollectorServices]
 ConfigLoader = Callable[[], Sequence[CollectorPluginConfig]]
@@ -75,6 +87,7 @@ class EnterpriseObservabilityOrchestrator:
         services_factory: ServicesFactory | None = None,
         logger: ContextLoggerAdapter | None = None,
         report_renderers: Mapping[str, ReportRenderer] | None = None,
+        metrics_publisher: MetricsPublisher | None = None,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._configuration_loader = configuration_loader
@@ -82,6 +95,7 @@ class EnterpriseObservabilityOrchestrator:
         self._services_factory = services_factory or (lambda _configs, _context: CollectorServices({}))
         self._logger = logger or get_logger(__name__)
         self._report_renderers = dict(report_renderers or {"json": render_json, "csv": render_csv, "html": render_html})
+        self._metrics_publisher = metrics_publisher
         self._now = now
 
     def execute(self, event: Mapping[str, Any], context: ExecutionContext) -> ExecutionSummary:
@@ -108,6 +122,13 @@ class EnterpriseObservabilityOrchestrator:
         completed_at = self._now()
         status = _overall_status(summaries)
         context.finish(_context_status(status), completed_at)
+        if self._metrics_publisher is not None:
+            try:
+                self._metrics_publisher.publish(context)
+            except Exception:
+                context.add_warning("CloudWatch metrics publication failed", now=self._now())
+                context.increment_metric("metrics.cloudwatch_publish_failures")
+                self._logger.exception("CloudWatch metrics publication failed")
         result = ExecutionSummary(context.execution_id, context.started_at, completed_at, status, tuple(summaries), context.to_dict())
         self._logger.info("Orchestration completed", extra={"context": {"execution_id": context.execution_id, "status": status, "collector_count": len(summaries)}})
         return result
@@ -121,14 +142,20 @@ class EnterpriseObservabilityOrchestrator:
             plugin = registry.create(config.name)
             plugin.initialize(config, services)
             context.ensure_time_remaining(f"collect:{config.name}", self._now())
-            collection = retry(plugin.collect, event, attempts=context.retry_attempts)
+            collection = retry(plugin.collect, event, attempts=context.retry_attempts, on_retry=lambda _attempt, _error: context.increment_metric(MetricNames.RETRY_COUNT))
             context.increment_records(config.name, len(collection.observations))
             context.record_metric(f"collector.{config.name}.records", len(collection.observations))
+            context.increment_metric(MetricNames.RECORDS_READ, len(collection.observations))
             context.ensure_time_remaining(f"validate:{config.name}", self._now())
-            dq_report = retry(plugin.validate, collection, attempts=context.retry_attempts)
-            reports = {name: retry(renderer, dq_report, attempts=context.retry_attempts) for name, renderer in self._report_renderers.items()}
+            dq_started_at = self._now()
+            dq_report = retry(plugin.validate, collection, attempts=context.retry_attempts, on_retry=lambda _attempt, _error: context.increment_metric(MetricNames.RETRY_COUNT))
+            context.increment_metric(MetricNames.DQ_RUNTIME, (self._now() - dq_started_at).total_seconds())
+            reports = {
+                name: retry(renderer, dq_report, attempts=context.retry_attempts, on_retry=lambda _attempt, _error: context.increment_metric(MetricNames.RETRY_COUNT))
+                for name, renderer in self._report_renderers.items()
+            }
             context.ensure_time_remaining(f"upload:{config.name}", self._now())
-            upload_result = retry(plugin.upload, collection, attempts=context.retry_attempts)
+            upload_result = retry(plugin.upload, collection, attempts=context.retry_attempts, on_retry=lambda _attempt, _error: context.increment_metric(MetricNames.RETRY_COUNT))
             self._logger.info("Collector completed", extra={"context": {"collector": config.name, "record_count": len(collection.observations), "dq_passed": dq_report.passed}})
             return CollectorExecutionSummary(config.name, "succeeded", started_at, self._now(), len(collection.observations), dq_report.passed, reports, _upload_payload(upload_result))
         except ExecutionTimeoutError as exc:
@@ -140,6 +167,7 @@ class EnterpriseObservabilityOrchestrator:
             self._logger.exception("Collector failed", extra={"context": {"collector": config.name}})
             return CollectorExecutionSummary(config.name, "failed", started_at, self._now(), error=str(exc))
         finally:
+            context.increment_metric(MetricNames.COLLECTOR_RUNTIME, (self._now() - started_at).total_seconds())
             if plugin is not None:
                 try:
                     plugin.shutdown()

@@ -69,4 +69,8 @@ The Lambda handler is intentionally thin: it loads runtime settings, creates an 
 
 Each invocation has a shared dataclass `ExecutionContext` containing distinct execution and request IDs, start/end time, elapsed duration, deadline, retry policy, current collector, metrics, warnings, failures, collected-record counts, and execution status. It is injected into collector services and updated by the orchestrator, then serialized into the returned execution summary. Before every lifecycle stage the orchestrator checks remaining Lambda time; a collector that cannot safely start is marked timed out, then remaining enabled collectors are skipped. Collection, validation, report rendering, and upload stages use bounded retries. See [the sequence diagrams](docs/SEQUENCE_DIAGRAMS.md).
 
+## Enterprise metrics
+
+The shared execution context captures execution time, records read/uploaded, Kafka broker/topic/failed-topic counts, retry count, bytes read/uploaded, collector runtime, and DQ runtime. At completion these metrics are published to the `EnterpriseObservability` CloudWatch namespace with an `Environment` dimension, and the full execution-summary JSON is returned by the Lambda handler. CloudWatch publishing is injected and non-fatal: a publication failure is recorded as a context warning.
+
 See [the architecture](docs/ARCHITECTURE.md) and [coding standards](docs/CODING_STANDARDS.md).

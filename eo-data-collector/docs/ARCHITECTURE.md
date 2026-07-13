@@ -12,6 +12,8 @@ The collector plugin framework discovers modules under `collectors.plugins` and 
 
 `ExecutionContext` is the shared invocation dataclass. It carries execution/request identity, timing, current collector, metrics, record counts, warnings, failures, and status through handler composition, collector services, and orchestration. Its JSON-safe serialization is embedded in every execution summary.
 
+`metrics/` maps the shared context's enterprise counters to CloudWatch metric data in batches of 20. Its client is injected from Lambda composition, keeping CloudWatch publication testable and preventing metrics-delivery faults from failing collector execution.
+
 ## Dependency direction
 
 ```text

@@ -98,6 +98,10 @@ class ExecutionContext:
         """Record a numeric metric under a stable application-defined name."""
         self.metrics[name] = float(value)
 
+    def increment_metric(self, name: str, value: float = 1.0) -> None:
+        """Add a non-negative counter contribution from any shared component."""
+        self.metrics[name] = self.metrics.get(name, 0.0) + float(value)
+
     def add_failure(self, message: str, collector_name: str | None = None, now: datetime | None = None) -> None:
         """Record a bounded-summary failure without raising a secondary exception."""
         self.failures.append(ExecutionIssue(collector_name, message, now or datetime.now(UTC)))

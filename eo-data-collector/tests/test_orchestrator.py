@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
+import json
 from typing import Any
 
 from collectors.plugin import CollectorPlugin, CollectorPluginConfig, CollectorServices
@@ -80,6 +81,7 @@ def test_orchestrator_retries_runs_all_stages_generates_reports_and_shuts_down()
     assert plugin.execution_context is not None
     assert summary.context["collected_record_counts"] == {"fake": 0}
     assert summary.context["status"] == "succeeded"
+    assert json.loads(summary.to_json())["execution_id"] == "execution-1"
 
 
 def test_orchestrator_records_timeout_and_skips_subsequent_enabled_collectors() -> None:

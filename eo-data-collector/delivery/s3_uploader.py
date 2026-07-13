@@ -105,8 +105,9 @@ class S3SampleUploader:
         )
         self._put_json(summary_key, _summary_payload(summary))
         if self._execution_context is not None:
-            self._execution_context.record_metric("delivery.s3.uploaded_records", summary.total_records)
-            self._execution_context.record_metric("delivery.s3.uploaded_topics", len(uploads))
+            from metrics.enterprise import MetricNames
+
+            self._execution_context.increment_metric(MetricNames.RECORDS_UPLOADED, summary.total_records)
         self._logger.info("Kafka samples uploaded", extra={"context": {"total_records": summary.total_records, "topic_count": len(uploads), "summary_key": summary_key}})
         return summary
 
@@ -148,8 +149,20 @@ class S3SampleUploader:
             Body=body,
             ContentType=content_type,
             attempts=self._config.retry_attempts,
+            on_retry=self._record_retry,
             **kwargs,
         )
+        if self._execution_context is not None:
+            from metrics.enterprise import MetricNames
+
+            self._execution_context.increment_metric(MetricNames.BYTES_UPLOADED, len(body))
+
+    def _record_retry(self, _attempt: int, _error: Exception) -> None:
+        if self._execution_context is None:
+            return
+        from metrics.enterprise import MetricNames
+
+        self._execution_context.increment_metric(MetricNames.RETRY_COUNT)
 
     def _serialize_observations(self, observations: Sequence[Observation]) -> bytes:
         lines = [json.dumps(_observation_payload(item), separators=(",", ":"), default=str) for item in observations]

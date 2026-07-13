@@ -16,6 +16,7 @@ def retry(
     attempts: int = 3,
     initial_delay_seconds: float = 0.25,
     sleep_fn: Callable[[float], None] = sleep,
+    on_retry: Callable[[int, Exception], None] | None = None,
     **kwargs: P.kwargs,
 ) -> T:
     """Call an operation with bounded exponential backoff.
@@ -31,5 +32,7 @@ def retry(
         except Exception as exc:  # External client exceptions have no common base class.
             last_error = exc
             if attempt < attempts - 1:
+                if on_retry is not None:
+                    on_retry(attempt + 1, exc)
                 sleep_fn(initial_delay_seconds * (2**attempt))
     raise ExternalServiceError(f"Operation failed after {attempts} attempts") from last_error

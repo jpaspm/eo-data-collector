@@ -9,6 +9,7 @@ from config import Settings, load_collector_configs
 from collectors.kafka import KafkaCollector
 from collectors.plugin import CollectorPluginConfig, CollectorServices
 from delivery.s3_uploader import S3SampleUploader, UploadConfig
+from metrics.enterprise import CloudWatchMetricsPublisher
 from orchestrator.context import ExecutionContext
 from orchestrator.service import EnterpriseObservabilityOrchestrator
 
@@ -33,6 +34,7 @@ def build_lambda_orchestrator(settings: Settings, context: ExecutionContext, log
                 sources_key="sources.yaml",
                 request_id=execution.request_id,
                 logger=logger,
+                execution_context=execution,
             )
         uploader = None
         if any(config.enabled for config in configurations):
@@ -49,7 +51,14 @@ def build_lambda_orchestrator(settings: Settings, context: ExecutionContext, log
             )
         return CollectorServices(source_adapters=source_adapters, uploader=uploader, execution_context=execution)
 
-    return EnterpriseObservabilityOrchestrator(configuration_loader, services_factory=services_factory, logger=logger)
+    import boto3
+
+    return EnterpriseObservabilityOrchestrator(
+        configuration_loader,
+        services_factory=services_factory,
+        logger=logger,
+        metrics_publisher=CloudWatchMetricsPublisher(boto3.client("cloudwatch"), settings.environment),
+    )
 
 
 def _required_environment(name: str) -> str:

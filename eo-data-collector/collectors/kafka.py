@@ -7,7 +7,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 import yaml
 
@@ -16,6 +16,10 @@ from common.exceptions import CollectionError, ConfigurationError, ExternalServi
 from common.logging import ContextLoggerAdapter, get_logger
 from common.retry import retry
 from models.observability import CollectionResult, Observation, ObservationType
+
+if TYPE_CHECKING:
+    from orchestrator.context import ExecutionContext
+    from metrics.enterprise import MetricNames
 
 
 class S3Client(Protocol):
@@ -112,6 +116,7 @@ class KafkaCollector(Collector):
         sources_key: str,
         request_id: str,
         logger: ContextLoggerAdapter | None = None,
+        execution_context: "ExecutionContext | None" = None,
     ) -> None:
         self._s3_client = s3_client
         self._secrets_client = secrets_client
@@ -120,6 +125,7 @@ class KafkaCollector(Collector):
         self._sources_key = sources_key
         self._request_id = request_id
         self._logger = logger or get_logger(__name__, collector=self.name, request_id=request_id)
+        self._execution_context = execution_context
 
     @property
     def name(self) -> str:
@@ -129,6 +135,7 @@ class KafkaCollector(Collector):
         """Read configuration and return up to its configured message sample size."""
         del event  # Invocation payload is intentionally not trusted for source configuration.
         config = self._load_config()
+        self._record_kafka_configuration_metrics(config)
         certificate_dir = self._certificate_dir()
         consumer: KafkaConsumer | None = None
         try:
@@ -137,9 +144,11 @@ class KafkaCollector(Collector):
                 self._consumer_factory,
                 self._consumer_config(config, certificate_paths),
                 attempts=config.retry_attempts,
+                on_retry=self._record_retry,
             )
             consumer.subscribe(config.topics)
             observations = self._poll_messages(consumer, config)
+            self._record_collection_metrics(observations)
             self._logger.info("Kafka collection completed", extra={"context": {"message_count": len(observations), "topics": list(config.topics)}})
             return CollectionResult(self.name, tuple(observations), datetime.now(UTC))
         except (ConfigurationError, ExternalServiceError):
@@ -169,7 +178,7 @@ class KafkaCollector(Collector):
                 raise ConfigurationError("sources.yaml must contain a mapping")
             return parsed
 
-        document = retry(get_document, attempts=3)
+        document = retry(get_document, attempts=3, on_retry=self._record_retry)
         return KafkaSourceConfig.from_mapping(document)
 
     def _certificate_dir(self) -> Path:
@@ -182,7 +191,7 @@ class KafkaCollector(Collector):
         return path
 
     def _write_certificates(self, secret_id: str, directory: Path, attempts: int) -> Mapping[str, Path]:
-        response = retry(self._secrets_client.get_secret_value, SecretId=secret_id, attempts=attempts)
+        response = retry(self._secrets_client.get_secret_value, SecretId=secret_id, attempts=attempts, on_retry=self._record_retry)
         secret_string = response.get("SecretString")
         if not isinstance(secret_string, str):
             raise ConfigurationError("Kafka TLS secret must use SecretString JSON")
@@ -219,11 +228,12 @@ class KafkaCollector(Collector):
         observations: list[Observation] = []
         empty_polls = 0
         while len(observations) < config.sample_size and empty_polls < config.retry_attempts:
-            message = retry(consumer.poll, config.poll_timeout_seconds, attempts=config.retry_attempts)
+            message = retry(consumer.poll, config.poll_timeout_seconds, attempts=config.retry_attempts, on_retry=self._record_retry)
             if message is None:
                 empty_polls += 1
                 continue
             if message.error() is not None:
+                self._record_failed_topic(message.topic())
                 raise CollectionError(f"Kafka message error: {message.error()}")
             observations.append(self._to_observation(message))
         return observations
@@ -242,8 +252,39 @@ class KafkaCollector(Collector):
             attributes={
                 "topic": message.topic(), "partition": message.partition(), "offset": message.offset(),
                 "key": key.decode("utf-8", errors="replace") if key else None,
+                "payload_size_bytes": len(value) if value is not None else 0,
             },
         )
+
+    def _record_kafka_configuration_metrics(self, config: KafkaSourceConfig) -> None:
+        if self._execution_context is None:
+            return
+        from metrics.enterprise import MetricNames
+
+        self._execution_context.record_metric(MetricNames.KAFKA_BROKERS, len(config.brokers))
+        self._execution_context.record_metric(MetricNames.KAFKA_TOPICS, len(config.topics))
+
+    def _record_collection_metrics(self, observations: Sequence[Observation]) -> None:
+        if self._execution_context is None:
+            return
+        from metrics.enterprise import MetricNames
+
+        self._execution_context.increment_metric(MetricNames.BYTES_READ, sum(int(item.attributes.get("payload_size_bytes", 0)) for item in observations))
+
+    def _record_failed_topic(self, topic: str) -> None:
+        if self._execution_context is None:
+            return
+        from metrics.enterprise import MetricNames
+
+        self._execution_context.increment_metric(MetricNames.FAILED_TOPICS)
+        self._execution_context.add_warning(f"Kafka message error for topic {topic}", self.name)
+
+    def _record_retry(self, _attempt: int, _error: Exception) -> None:
+        if self._execution_context is None:
+            return
+        from metrics.enterprise import MetricNames
+
+        self._execution_context.increment_metric(MetricNames.RETRY_COUNT)
 
 
 def _write_private_file(path: Path, content: str) -> None:
