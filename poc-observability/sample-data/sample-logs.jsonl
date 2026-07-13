@@ -1,0 +1,4 @@
+{"timestamp":"2026-03-04T09:30:10.123Z","service.name":"orders-api","environment":"prod","severity":"INFO","message":"checkout started","host.name":"ip-10-1-1-20","trace_id":"4bf92f3577b34da6a3ce929d0e0e4736","cloud.provider":"aws","business.unit":"supply"}
+{"timestamp":"2026-03-04T09:30:11.223Z","service.name":"orders-api","environment":"prod","severity":"WARN","message":"inventory call slow","host.name":"ip-10-1-1-20","trace_id":"4bf92f3577b34da6a3ce929d0e0e4736","cloud.provider":"aws","business.unit":"supply"}
+{"timestamp":"2026-03-04 09:30:12","service.name":"orders-api","environment":"prod","severity":"WARNING","message":"invalid timestamp and severity","host.name":"ip-10-1-1-20"}
+{"timestamp":"2026-03-04T09:30:13.005Z","environment":"prod","severity":"INFO","message":"missing service name","host.name":"ip-10-1-1-20"}

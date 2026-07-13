@@ -1,0 +1,72 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+  filelog:
+    include:
+      - /data/raw-logs.jsonl
+    start_at: beginning
+    operators:
+      - type: json_parser
+        parse_from: body
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 512
+
+  batch:
+    timeout: 2s
+    send_batch_size: 1024
+
+  resource/defaults:
+    attributes:
+      - action: upsert
+        key: tenant
+        value: acme
+      - action: upsert
+        key: business.unit
+        value: platform
+      - action: upsert
+        key: environment
+        value: ${ENVIRONMENT}
+
+  transform/normalize_logs:
+    error_mode: ignore
+    log_statements:
+      - context: log
+        statements:
+          - set(attributes["service.name"], attributes["service_name"]) where attributes["service.name"] == nil and attributes["service_name"] != nil
+          - set(attributes["trace_id"], attributes["trace.id"]) where attributes["trace_id"] == nil and attributes["trace.id"] != nil
+          - set(severity_text, "WARN") where severity_text == "WARNING"
+          - set(severity_text, "ERROR") where severity_text == "CRITICAL"
+          - set(attributes["event.domain"], "app") where attributes["event.domain"] == nil
+
+  filter/drop_non_compliant_logs:
+    error_mode: ignore
+    logs:
+      log_record:
+        - 'resource.attributes["environment"] == nil'
+        - 'attributes["service.name"] == nil'
+        - 'attributes["host.name"] == nil'
+        - 'severity_text != "TRACE" and severity_text != "DEBUG" and severity_text != "INFO" and severity_text != "WARN" and severity_text != "ERROR" and severity_text != "CRITICAL"'
+
+exporters:
+  otlphttp/loki:
+    endpoint: http://loki:3100/otlp
+
+  file/accepted_logs:
+    path: /data/out/accepted-logs.jsonl
+
+  debug:
+    verbosity: basic
+
+service:
+  pipelines:
+    logs:
+      receivers: [otlp, filelog]
+      processors: [memory_limiter, resource/defaults, transform/normalize_logs, filter/drop_non_compliant_logs, batch]
+      exporters: [file/accepted_logs, debug]

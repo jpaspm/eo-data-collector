@@ -1,0 +1,2 @@
+{"timestamp":"2026-03-04T09:30:15.000Z","service.name":"orders-api","environment":"prod","event.id":"evt-001","event.type":"infra","event.outcome":"failure","event.source":"aws.ec2","event.category":"scale","impact.level":3,"transaction_id":"txn-33"}
+{"timestamp":"2026-03-04T09:31:00.000Z","service.name":"orders-api","environment":"prod","event.id":"evt-002","event.type":"app","event.outcome":"success","event.source":"k8s","event.category":"change","transaction_id":"txn-34"}

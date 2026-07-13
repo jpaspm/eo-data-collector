@@ -1,0 +1,29 @@
+{
+  "version": "1.0.0",
+  "required_fields": {
+    "common": ["timestamp", "service.name", "environment"],
+    "logs": ["message", "severity", "host.name"],
+    "metrics": ["name", "value", "unit"],
+    "events": ["event.id", "event.type", "event.outcome"],
+    "traces": ["trace_id", "span_id"]
+  },
+  "allowed": {
+    "severity": ["DEBUG", "INFO", "WARN", "ERROR", "CRITICAL"],
+    "environment": ["dev", "stage", "prod"],
+    "metric_units": ["ms", "count", "percent", "bytes", "mb"],
+    "event_outcome": ["success", "failure", "unknown"]
+  },
+  "correlation": {
+    "required_any": ["trace_id", "transaction_id"]
+  },
+  "timestamp": {
+    "format": "iso8601_utc",
+    "max_drift_ms": 50
+  },
+  "kpi_targets": {
+    "tag_completeness_pct": 95,
+    "logs_with_trace_id_pct": 90,
+    "invalid_schema_rate_pct": 1,
+    "correlation_success_pct": 90
+  }
+}

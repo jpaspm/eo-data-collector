@@ -1,0 +1,29 @@
+sources:
+  syslog_udp:
+    type: socket
+    mode: udp
+    address: 0.0.0.0:1514
+
+transforms:
+  normalize_network:
+    type: remap
+    inputs: [syslog_udp]
+    source: |
+      .timestamp = now()
+      .event = {"domain":"network","name":"network.device.log"}
+      .service = {"name":"network-edge"}
+      .environment = get_env_var!("ENVIRONMENT")
+      .cloud = {"provider":"onprem"}
+      .host = {"name": to_string(.host) ?? "unknown"}
+      .severity_text = upcase(to_string(.severity) ?? "INFO")
+      if .severity_text == "WARNING" { .severity_text = "WARN" }
+      if .severity_text == "CRITICAL" { .severity_text = "ERROR" }
+      .trace_id = to_string(.trace_id) ?? ""
+
+sinks:
+  to_otel:
+    type: opentelemetry
+    inputs: [normalize_network]
+    protocol:
+      type: http
+      uri: http://otel-collector:4318/v1/logs
