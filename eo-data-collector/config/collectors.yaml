@@ -1,0 +1,17 @@
+collectors:
+  - name: kafka
+    enabled: true
+    settings:
+      dq_rules_path: dq/rules/default.yaml
+  - name: splunk
+    enabled: false
+    settings:
+      dq_rules_path: dq/rules/default.yaml
+  - name: appdynamics
+    enabled: false
+    settings:
+      dq_rules_path: dq/rules/default.yaml
+  - name: servicenow
+    enabled: false
+    settings:
+      dq_rules_path: dq/rules/default.yaml

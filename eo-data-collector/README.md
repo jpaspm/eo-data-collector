@@ -57,4 +57,10 @@ Rules are YAML files under `dq/rules/`; [default.yaml](dq/rules/default.yaml) is
 
 Fields may refer to `name`, `observation_type`, `timestamp`, `value`, or nested attributes such as `attributes.topic`. Consistency rules compare a field with either `allowed_values` or another `equals_field`; datatype values are `string`, `integer`, `number`, `boolean`, `datetime`, `object`, and `array`.
 
+## Collector plugins
+
+The plugin framework dynamically discovers built-in and installed collector plugins. Each uses the lifecycle `initialize()`, `collect()`, `validate()`, and `upload()`. Built-in plugins are Kafka, Splunk, AppDynamics, and ServiceNow. Configure which run in [config/collectors.yaml](config/collectors.yaml); only enabled collectors are initialized. Each plugin receives its source adapter and uploader as dependencies, so integrations remain independently testable and credentials/client construction stays outside plugin code.
+
+The Lambda reads `COLLECTOR_CONFIG_PATH` when set, otherwise it uses `config/collectors.yaml`. The default enables Kafka only. Enable an additional plugin only when its approved source adapter has been supplied to the application composition root.
+
 See [the architecture](docs/ARCHITECTURE.md) and [coding standards](docs/CODING_STANDARDS.md).

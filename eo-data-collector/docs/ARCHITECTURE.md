@@ -6,6 +6,8 @@
 
 `collectors/` owns source-facing implementations behind the `Collector` interface. `delivery/` owns output adapters. `models/` contains the immutable normalized data model. `dq/` loads declarative local rules, validates models independently of their source, and renders JSON/CSV/HTML reports. `common/` and `config/` contain cross-cutting services.
 
+The collector plugin framework discovers modules under `collectors.plugins` and optional installed entry points. Its configuration manifest selects enabled plugins. Plugins are given source adapters, DQ configuration, and output adapters through `initialize()`, then execute `collect()`, `validate()`, and `upload()` in order.
+
 ## Dependency direction
 
 ```text
