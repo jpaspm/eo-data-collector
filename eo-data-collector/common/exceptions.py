@@ -17,5 +17,9 @@ class ExternalServiceError(CollectionError):
     """Raised after a retried AWS or source-service operation fails."""
 
 
+class CircuitOpenError(ExternalServiceError):
+    """Raised when a circuit breaker rejects an operation during its cool-down."""
+
+
 class ExecutionTimeoutError(FrameworkError):
     """Raised when there is insufficient Lambda time to begin another stage."""
