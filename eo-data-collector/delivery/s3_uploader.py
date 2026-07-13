@@ -7,12 +7,15 @@ from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from common.exceptions import ConfigurationError
 from common.logging import ContextLoggerAdapter, get_logger
 from common.retry import retry
 from models.observability import CollectionResult, Observation
+
+if TYPE_CHECKING:
+    from orchestrator.context import ExecutionContext
 
 _SAFE_PATH_COMPONENT = re.compile(r"^[A-Za-z0-9._-]+$")
 
@@ -74,6 +77,7 @@ class S3SampleUploader:
         config: UploadConfig,
         execution_id: str,
         logger: ContextLoggerAdapter | None = None,
+        execution_context: "ExecutionContext | None" = None,
     ) -> None:
         if not _SAFE_PATH_COMPONENT.fullmatch(execution_id):
             raise ConfigurationError("execution_id contains unsafe S3 key characters")
@@ -81,6 +85,7 @@ class S3SampleUploader:
         self._config = config
         self._execution_id = execution_id
         self._logger = logger or get_logger(__name__, execution_id=execution_id, delivery="s3")
+        self._execution_context = execution_context
 
     def upload(self, result: CollectionResult) -> ExecutionSummary:
         """Upload all samples and associated records; return the persisted summary."""
@@ -99,6 +104,9 @@ class S3SampleUploader:
             summary_key=summary_key,
         )
         self._put_json(summary_key, _summary_payload(summary))
+        if self._execution_context is not None:
+            self._execution_context.record_metric("delivery.s3.uploaded_records", summary.total_records)
+            self._execution_context.record_metric("delivery.s3.uploaded_topics", len(uploads))
         self._logger.info("Kafka samples uploaded", extra={"context": {"total_records": summary.total_records, "topic_count": len(uploads), "summary_key": summary_key}})
         return summary
 

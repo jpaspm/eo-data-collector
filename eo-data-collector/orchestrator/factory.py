@@ -31,7 +31,7 @@ def build_lambda_orchestrator(settings: Settings, context: ExecutionContext, log
                 consumer_factory=_consumer_factory,
                 sources_bucket=_required_environment("KAFKA_SOURCES_BUCKET"),
                 sources_key="sources.yaml",
-                request_id=execution.execution_id,
+                request_id=execution.request_id,
                 logger=logger,
             )
         uploader = None
@@ -45,8 +45,9 @@ def build_lambda_orchestrator(settings: Settings, context: ExecutionContext, log
                 ),
                 execution_id=execution.execution_id,
                 logger=logger,
+                execution_context=execution,
             )
-        return CollectorServices(source_adapters=source_adapters, uploader=uploader)
+        return CollectorServices(source_adapters=source_adapters, uploader=uploader, execution_context=execution)
 
     return EnterpriseObservabilityOrchestrator(configuration_loader, services_factory=services_factory, logger=logger)
 

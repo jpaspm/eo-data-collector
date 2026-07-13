@@ -18,6 +18,7 @@ class FakePlugin(CollectorPlugin):
         self.collect_calls = 0
         self.initialized = False
         self.shutdown_called = False
+        self.execution_context: Any | None = None
 
     @property
     def name(self) -> str:
@@ -25,6 +26,7 @@ class FakePlugin(CollectorPlugin):
 
     def initialize(self, config: CollectorPluginConfig, services: CollectorServices) -> None:
         self.initialized = True
+        self.execution_context = services.execution_context
 
     def collect(self, event: Mapping[str, Any]) -> CollectionResult:
         self.collect_calls += 1
@@ -52,7 +54,7 @@ class FakeRegistry:
 
 
 def _context(now: datetime, remaining_seconds: float = 60) -> ExecutionContext:
-    return ExecutionContext("execution-1", now, now + timedelta(seconds=remaining_seconds), retry_attempts=2)
+    return ExecutionContext("execution-1", "request-1", now, now + timedelta(seconds=remaining_seconds), retry_attempts=2)
 
 
 def test_orchestrator_retries_runs_all_stages_generates_reports_and_shuts_down() -> None:
@@ -75,6 +77,9 @@ def test_orchestrator_retries_runs_all_stages_generates_reports_and_shuts_down()
     assert collector.upload_result == {"uploaded": True}
     assert plugin.collect_calls == 2
     assert plugin.shutdown_called is True
+    assert plugin.execution_context is not None
+    assert summary.context["collected_record_counts"] == {"fake": 0}
+    assert summary.context["status"] == "succeeded"
 
 
 def test_orchestrator_records_timeout_and_skips_subsequent_enabled_collectors() -> None:

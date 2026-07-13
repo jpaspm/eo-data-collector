@@ -11,6 +11,7 @@ All notable changes are documented here following Keep a Changelog conventions.
 - Configuration-driven DQ engine with completeness, consistency, required field, regex, and datatype rules plus JSON, CSV, and HTML reports.
 - Dynamically discovered, configuration-controlled Kafka, Splunk, AppDynamics, and ServiceNow collector plugins with a common lifecycle.
 - Enterprise Observability Orchestrator with execution context, timeout handling, graceful shutdown, lifecycle retries, execution summaries, report rendering, and sequence diagrams.
+- Shared serializable ExecutionContext with identity, timing, metrics, collector counts, warnings, failures, and lifecycle status.
 
 ## [0.1.0] - 2026-07-10
 

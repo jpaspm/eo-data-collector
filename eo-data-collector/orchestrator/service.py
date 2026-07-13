@@ -11,9 +11,9 @@ from common.retry import retry
 from collectors.plugin import CollectorPlugin, CollectorPluginConfig, CollectorServices
 from collectors.registry import CollectorRegistry
 from dq.reporters import DQReport, render_csv, render_html, render_json
-from orchestrator.context import ExecutionContext
+from orchestrator.context import ExecutionContext, ExecutionStatus
 
-ExecutionStatus = Literal["succeeded", "failed", "timed_out", "skipped"]
+CollectorExecutionStatus = Literal["succeeded", "failed", "timed_out", "skipped"]
 
 
 class RegistryDiscoverer(Protocol):
@@ -27,7 +27,7 @@ class CollectorExecutionSummary:
     """One collector's independently observable execution outcome."""
 
     collector_name: str
-    status: ExecutionStatus
+    status: CollectorExecutionStatus
     started_at: datetime
     completed_at: datetime
     record_count: int = 0
@@ -46,6 +46,7 @@ class ExecutionSummary:
     completed_at: datetime
     status: str
     collector_summaries: tuple[CollectorExecutionSummary, ...]
+    context: Mapping[str, Any]
 
     def to_dict(self) -> dict[str, Any]:
         """Create a response-safe, JSON-serializable summary."""
@@ -85,10 +86,13 @@ class EnterpriseObservabilityOrchestrator:
 
     def execute(self, event: Mapping[str, Any], context: ExecutionContext) -> ExecutionSummary:
         """Run all enabled collectors, preserving individual results on failure."""
+        context.start()
         self._logger.info("Orchestration started", extra={"context": {"execution_id": context.execution_id}})
         configurations = tuple(self._configuration_loader())
         registry = self._registry_factory()
         services = self._services_factory(configurations, context)
+        if services.execution_context is None:
+            services = CollectorServices(services.source_adapters, services.uploader, context)
         summaries: list[CollectorExecutionSummary] = []
         timed_out = False
         for configuration in configurations:
@@ -103,7 +107,8 @@ class EnterpriseObservabilityOrchestrator:
             timed_out = summary.status == "timed_out"
         completed_at = self._now()
         status = _overall_status(summaries)
-        result = ExecutionSummary(context.execution_id, context.started_at, completed_at, status, tuple(summaries))
+        context.finish(_context_status(status), completed_at)
+        result = ExecutionSummary(context.execution_id, context.started_at, completed_at, status, tuple(summaries), context.to_dict())
         self._logger.info("Orchestration completed", extra={"context": {"execution_id": context.execution_id, "status": status, "collector_count": len(summaries)}})
         return result
 
@@ -112,10 +117,13 @@ class EnterpriseObservabilityOrchestrator:
         plugin: CollectorPlugin | None = None
         try:
             context.ensure_time_remaining(f"initialize:{config.name}", started_at)
+            context.begin_collector(config.name)
             plugin = registry.create(config.name)
             plugin.initialize(config, services)
             context.ensure_time_remaining(f"collect:{config.name}", self._now())
             collection = retry(plugin.collect, event, attempts=context.retry_attempts)
+            context.increment_records(config.name, len(collection.observations))
+            context.record_metric(f"collector.{config.name}.records", len(collection.observations))
             context.ensure_time_remaining(f"validate:{config.name}", self._now())
             dq_report = retry(plugin.validate, collection, attempts=context.retry_attempts)
             reports = {name: retry(renderer, dq_report, attempts=context.retry_attempts) for name, renderer in self._report_renderers.items()}
@@ -124,9 +132,11 @@ class EnterpriseObservabilityOrchestrator:
             self._logger.info("Collector completed", extra={"context": {"collector": config.name, "record_count": len(collection.observations), "dq_passed": dq_report.passed}})
             return CollectorExecutionSummary(config.name, "succeeded", started_at, self._now(), len(collection.observations), dq_report.passed, reports, _upload_payload(upload_result))
         except ExecutionTimeoutError as exc:
+            context.add_failure(str(exc), config.name, self._now())
             self._logger.warning("Collector timed out", extra={"context": {"collector": config.name, "error": str(exc)}})
             return CollectorExecutionSummary(config.name, "timed_out", started_at, self._now(), error=str(exc))
         except Exception as exc:
+            context.add_failure(str(exc), config.name, self._now())
             self._logger.exception("Collector failed", extra={"context": {"collector": config.name}})
             return CollectorExecutionSummary(config.name, "failed", started_at, self._now(), error=str(exc))
         finally:
@@ -134,7 +144,9 @@ class EnterpriseObservabilityOrchestrator:
                 try:
                     plugin.shutdown()
                 except Exception:
+                    context.add_warning("Collector graceful shutdown failed", config.name, self._now())
                     self._logger.exception("Collector graceful shutdown failed", extra={"context": {"collector": config.name}})
+            context.end_collector()
 
     def _skipped(self, name: str, reason: str | None = None) -> CollectorExecutionSummary:
         now = self._now()
@@ -156,3 +168,11 @@ def _overall_status(summaries: Sequence[CollectorExecutionSummary]) -> str:
     if "failed" in statuses:
         return "completed_with_errors"
     return "succeeded"
+
+
+def _context_status(status: str) -> ExecutionStatus:
+    return {
+        "succeeded": ExecutionStatus.SUCCEEDED,
+        "completed_with_errors": ExecutionStatus.COMPLETED_WITH_ERRORS,
+        "timed_out": ExecutionStatus.TIMED_OUT,
+    }[status]

@@ -3,12 +3,15 @@
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from common.exceptions import ConfigurationError
 from dq.engine import DQEngine
 from dq.reporters import DQReport, create_report
 from models.observability import CollectionResult
+
+if TYPE_CHECKING:
+    from orchestrator.context import ExecutionContext
 
 
 class SourceAdapter(Protocol):
@@ -38,6 +41,7 @@ class CollectorServices:
 
     source_adapters: Mapping[str, SourceAdapter]
     uploader: ResultUploader | None = None
+    execution_context: "ExecutionContext | None" = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,6 +98,7 @@ class AdapterPluginCollector(PluginCollector):
         self._source: SourceAdapter | None = None
         self._uploader: ResultUploader | None = None
         self._dq_engine: DQEngine | None = None
+        self._execution_context: ExecutionContext | None = None
 
     def initialize(self, config: CollectorPluginConfig, services: CollectorServices) -> None:
         """Bind the enabled plugin to its injected source, DQ rules, and uploader."""
@@ -110,6 +115,7 @@ class AdapterPluginCollector(PluginCollector):
         self._source = source
         self._uploader = services.uploader
         self._dq_engine = DQEngine.from_yaml_file(rules_path)
+        self._execution_context = services.execution_context
 
     def collect(self, event: Mapping[str, Any]) -> CollectionResult:
         """Delegate source-specific work to the injected adapter."""
@@ -117,7 +123,13 @@ class AdapterPluginCollector(PluginCollector):
 
     def validate(self, result: CollectionResult) -> DQReport:
         """Generate a DQ report from the configured local rule set."""
-        return create_report(self._require_engine().validate(result.observations), len(result.observations))
+        report = create_report(self._require_engine().validate(result.observations), len(result.observations))
+        if self._execution_context is not None:
+            failed_rules = sum(not validation.passed for validation in report.results)
+            self._execution_context.record_metric(f"collector.{self.name}.dq_failed_rules", failed_rules)
+            if failed_rules:
+                self._execution_context.add_warning(f"{failed_rules} DQ rules failed", self.name)
+        return report
 
     def upload(self, result: CollectionResult) -> Any | None:
         """Deliver collected records if an uploader was configured."""

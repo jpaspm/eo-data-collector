@@ -10,6 +10,8 @@ The collector plugin framework discovers modules under `collectors.plugins` and 
 
 `orchestrator/` is the application layer. It owns lifecycle ordering, bounded retries, deadline checks, report rendering, result aggregation, and graceful shutdown. `handler.py` is only an AWS Lambda adapter; AWS client composition is isolated in `orchestrator/factory.py`. The orchestration service accepts configuration, registry, services, clock, logging, and report-renderer dependencies by injection, so each stage is unit-testable without AWS services.
 
+`ExecutionContext` is the shared invocation dataclass. It carries execution/request identity, timing, current collector, metrics, record counts, warnings, failures, and status through handler composition, collector services, and orchestration. Its JSON-safe serialization is embedded in every execution summary.
+
 ## Dependency direction
 
 ```text
