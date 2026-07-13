@@ -1,6 +1,6 @@
 # Enterprise Observability Data Collection Framework
 
-A modular Python 3.12 framework for collecting and validating normalized observability data on AWS Lambda. It includes a TLS-enabled Kafka collector whose configuration is read from S3 and whose client certificates are retrieved from Secrets Manager. It does not upload data to S3.
+A modular Python 3.12 framework for collecting, validating, and delivering normalized observability data on AWS Lambda. It includes a TLS-enabled Kafka collector whose configuration is read from S3, whose client certificates are retrieved from Secrets Manager, and whose samples are delivered to partitioned S3 paths.
 
 ## Layout
 
@@ -8,7 +8,7 @@ A modular Python 3.12 framework for collecting and validating normalized observa
 - `config/`: validated environment configuration
 - `models/`: immutable domain contracts
 - `collectors/`: abstract source-collector contract
-- `dq/`: abstract data-quality contract
+- `dq/`: configuration-driven validation engine, rules, and report renderers
 - `handler.py`: Lambda composition root
 - `tests/`: unit-test skeletons
 
@@ -26,7 +26,7 @@ mypy .
 
 ## Deploy
 
-Set `LAMBDA_FUNCTION_NAME` to an existing Lambda function and run `./deploy.sh`. The function handler is `handler.lambda_handler`. The deployment script uploads the locally built zip directly to Lambda and does not implement an S3 upload integration.
+Set `LAMBDA_FUNCTION_NAME` to an existing Lambda function and run `./deploy.sh`. The function handler is `handler.lambda_handler`; the deployment script uploads the locally built zip directly to Lambda.
 
 ## Kafka collector configuration
 
@@ -50,5 +50,11 @@ The named Secrets Manager secret must be a JSON `SecretString` containing `ca_ce
 Set `S3_SAMPLE_BUCKET` on the Lambda. Set `S3_COMPRESSION` to `gzip` (default) or `none`. For each topic, samples are stored as JSONL under `raw/kafka/prod/<topic>/yyyy/MM/dd/HH/`; gzip samples use `.jsonl.gz` and `Content-Encoding: gzip`. A metadata JSON object is written alongside each sample. The execution summary is written under `raw/kafka/prod/_executions/yyyy/MM/dd/HH/`.
 
 Grant the execution role `s3:GetObject` for `sources.yaml`, `s3:PutObject` for the sample bucket prefixes, and `secretsmanager:GetSecretValue` for the named certificate secret.
+
+## Data quality engine
+
+Rules are YAML files under `dq/rules/`; [default.yaml](dq/rules/default.yaml) is a ready-to-use Kafka baseline. Create an engine with `DQEngine.from_yaml_file(...)`, call `validate(observations)`, and use `create_report` with `render_json`, `render_csv`, or `render_html` to generate reports. Supported rule types are `completeness`, `consistency`, `required_fields`, `regex`, and `datatype`.
+
+Fields may refer to `name`, `observation_type`, `timestamp`, `value`, or nested attributes such as `attributes.topic`. Consistency rules compare a field with either `allowed_values` or another `equals_field`; datatype values are `string`, `integer`, `number`, `boolean`, `datetime`, `object`, and `array`.
 
 See [the architecture](docs/ARCHITECTURE.md) and [coding standards](docs/CODING_STANDARDS.md).

@@ -4,7 +4,7 @@
 
 `handler.py` is the Lambda composition root. It loads settings, configures logging, and delegates to future application services. It must not contain collection logic.
 
-`collectors/` owns source-facing implementations behind the `Collector` interface. `delivery/` owns output adapters. `models/` contains the immutable normalized data model. `dq/` validates models independently of their source. `common/` and `config/` contain cross-cutting services.
+`collectors/` owns source-facing implementations behind the `Collector` interface. `delivery/` owns output adapters. `models/` contains the immutable normalized data model. `dq/` loads declarative local rules, validates models independently of their source, and renders JSON/CSV/HTML reports. `common/` and `config/` contain cross-cutting services.
 
 ## Dependency direction
 

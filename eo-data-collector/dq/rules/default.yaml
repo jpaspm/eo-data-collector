@@ -1,0 +1,21 @@
+# Field paths support top-level observation fields and nested attributes, e.g. attributes.topic.
+rules:
+  - name: required-kafka-fields
+    type: required_fields
+    fields: [name, timestamp, attributes.topic, attributes.partition, attributes.offset]
+  - name: topic-completeness
+    type: completeness
+    field: attributes.topic
+    minimum_ratio: 1.0
+  - name: topic-name-format
+    type: regex
+    field: attributes.topic
+    pattern: "[A-Za-z0-9._-]+"
+  - name: partition-is-integer
+    type: datatype
+    field: attributes.partition
+    data_type: integer
+  - name: observation-is-kafka-message
+    type: consistency
+    field: name
+    allowed_values: [kafka.message]

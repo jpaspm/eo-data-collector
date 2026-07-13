@@ -8,6 +8,7 @@ All notable changes are documented here following Keep a Changelog conventions.
 
 - Kafka collector with S3 source configuration, Secrets Manager TLS material, bounded sampling, retries, and unit tests.
 - Partitioned S3 Kafka sample delivery with compression, metadata, execution summaries, retries, and unit tests.
+- Configuration-driven DQ engine with completeness, consistency, required field, regex, and datatype rules plus JSON, CSV, and HTML reports.
 
 ## [0.1.0] - 2026-07-10
 
