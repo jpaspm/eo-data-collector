@@ -14,3 +14,5 @@ build/
 .env
 .DS_Store
 package/
+*.tar
+*.tar.gz
